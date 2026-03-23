@@ -1,0 +1,4 @@
+/blockchain-local
+/venv
+*.env
+/app/build
