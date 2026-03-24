@@ -38,7 +38,7 @@ async def sign_endpoint(
         
         doc_hash = result["doc_hash"]
         doc_id = result["id"]
-        qr_bytes = result["qr_code"]
+        qr_bytes = result["qr_bytes"]
         verify_documention_url = result["verification_url"]
         
         # 3. Insertar QR visual en el PDF en memoria
@@ -47,15 +47,7 @@ async def sign_endpoint(
         # 4. Codificar PDF final en base 64 para devolverlo
         pdf_with_qr_base64 = base64.b64encode(pdf_with_qr_bytes).decode('utf-8')
         
-        # 5. Registrar hash en blockchain
-        blockchain_result = build_sign_send_register(doc_hash)
-        
-        # 6. Actualizar docuemnto en Supabase con datos de blockchain
-        supabase.from_("documents").update({
-            "tx_hash": blockchain_result["tx_hash"],
-            "blockchain_network": blockchain_result["blockchain_network"],
-            "block_number": blockchain_result["block_number"]
-        }).eq("id", doc_id).execute()
+    
         
         #7. Auditoria
         log_action(

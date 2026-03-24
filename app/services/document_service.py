@@ -4,7 +4,7 @@ from app.config import get_supabase, supabase
 from app.services.hashing_service import sha256_hex
 from fastapi import HTTPException
 from app.services.qr_service import build_qr
-from app.services.blockchain_service import verify_hash_on_chain
+from app.services.blockchain_service import build_sign_send_register, verify_hash_on_chain
 
 APP_BASE = "http://127.0.0.1:8000"  # en producción cambia al dominio real
 supabase = get_supabase()  # Obtener instancia de Supabase para usar en este servicio
@@ -15,6 +15,11 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
     """
     # 1. Calcular hash
     doc_hash = sha256_hex(file_bytes)
+    
+    print("HASH GENERADO:", doc_hash)
+    
+    if not doc_hash:
+        raise ValueError("No se pudo calcular el hash del documento")
 
     # 2. Generar verification_url
     verification_url = f"{APP_BASE}/document/verify-document"
@@ -41,7 +46,24 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
         raise RuntimeError("No se pudo insertar el documento en Supabase")
     
     result = res.data[0]
+    
+    try:
+        print("ENVIANDO A BLOCKCHAIN...", doc_hash)
+        blockchain_result = build_sign_send_register(doc_hash)
+
+        # 6. Guardar TX en BD
+        supabase.from_("documents").update({
+            "tx_hash": blockchain_result["tx_hash"],
+            "block_number": blockchain_result["block_number"]
+        }).eq("id", result["id"]).execute()
+
+    except Exception as e:
+        print("⚠️ Error en blockchain:", str(e))
+        blockchain_result = None
+
+    result["blockchain"] = blockchain_result
     result["qr_bytes"] = qr_bytes
+
     
     return result # devuelve el registro recién creado
 

@@ -8,6 +8,9 @@ from fastapi import HTTPException
 # Conexión a Polygon Mumbai (testnet)
 w3 = Web3(Web3.HTTPProvider(os.getenv("POLYGON_RPC_URL")))
 
+if not w3.is_connected():
+    raise Exception("No se pudo conectar a la red blockchain. Verifica POLYGON_RPC_URL.")
+
 # Cargar contrato compilado
 with open("app/build/DocumentRegistry.json") as f:
     contract_json = json.load(f)
@@ -25,63 +28,53 @@ if not Web3.is_checksum_address(contract_address):
 contract = w3.eth.contract(address=contract_address, abi=contract_abi)
 
 # Clave privada del backend desde variables de entorno
-PRIVATE_KEY = os.getenv("PRIVATE_KEY")
+PRIVATE_KEY = os.getenv("WALLET_PRIVATE_KEY")
 
-def get_last_hash() -> str:
-    """
-    Obtiene el hash del último documento firmado en Supabase.
-    """
-    response = (
-        get_supabase()
-        .from_("documents")
-        .select("id, doc_hash, created_at" )
-        .order("created_at", desc=True)  # Orden descendente por ID
-        .limit(1)                # Solo el primero (último registrado)
-        .execute()
-    )
-    
-    if response.data and len(response.data) > 0:
-        last_doc = response.data[0]
-        print(f"Último documento ID: {last_doc['id']}")
-        return last_doc["doc_hash"]
-        
-    else:
-        raise ValueError("No se encontró ningún documento firmado.")
 
-#print(f"Hash del último documento: {get_last_hash()}")
-#hash_document = get_last_hash()
-def build_sign_send_register_wrapper():
-    hash_document = get_last_hash()
-    return build_sign_send_register(hash_document)
-#hash_document = build_sign_send_register_wrapper()
 
 def build_sign_send_register(hash_document):
     """Registrar documento en la blockchain y devuelve información de la transacción"""
     if not hash_document:
-        raise ValueError("El hash del documento es None")
+        raise ValueError("Hash vacío")
+
+    if not hash_document.startswith("0x"):
+        hash_document = "0x" + hash_document
+
+    if len(hash_document) != 66:
+        raise ValueError(f"❌ Hash inválido, longitud: {len(hash_document)}")
+    
     #Crear una cuenta desde la clave privada
     account = w3.eth.account.from_key(PRIVATE_KEY)
-    nonce = w3.eth.get_transaction_count(account.address)
+    nonce = w3.eth.get_transaction_count(account.address, 'pending')
     
     hash_bytes = Web3.to_bytes(hexstr=hash_document) 
     
     txn = contract.functions.registerDocument(hash_bytes).build_transaction({
         'from': account.address,
         'nonce': nonce,
-        'gas': 100000,
-        'gasPrice': w3.to_wei('50', 'gwei'),
-        'chainId':1337
+        'gas': 200000,
+        'gasPrice': w3.eth.gas_price,
+        'chainId': int(os.getenv("CHAIN_ID"))
     })
 
     #Firmar y enviar la transacción
     signed_txn = w3.eth.account.sign_transaction(txn,PRIVATE_KEY)
+    
+    print("🚀 Enviando transacción...")
+    
     tx_hash = w3.eth.send_raw_transaction(signed_txn.raw_transaction)
+    
+    tx_hash_hex = w3.to_hex(tx_hash)
+    
+    print("TX HASH:", tx_hash_hex)
     
     # Esperar la confirmación de la transacción
     tx_receipt = w3.eth.wait_for_transaction_receipt(tx_hash, timeout=120)
+    
+    print("✅ Confirmada en bloque:", tx_receipt.blockNumber)
+    
     return {
-        "tx_hash": w3.to_hex(tx_hash),
-        "blockchain_network": "polygon-mumbai",
+        "tx_hash": tx_hash_hex,
         "block_number": tx_receipt.blockNumber
     }
 
@@ -89,7 +82,8 @@ def build_sign_send_register(hash_document):
 def verify_hash_on_chain(doc_hash: str) -> bool:
     """Verifica si el hash existe en la blockchain"""
     
-    doc_hash = doc_hash.strip()
+    if not doc_hash:
+        return False
     #Asegurarse de que empiece con 0x
     if not doc_hash.startswith("0x"):
         doc_hash = "0x" + doc_hash

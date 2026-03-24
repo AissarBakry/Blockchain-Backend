@@ -4,23 +4,30 @@ from datetime import datetime, timedelta
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 import io
+from dateutil import parser
 
 
 def get_report_summary():
-    # 1. Total documentos
-    docs = supabase.table("documents").select("id, doc_hash").execute().data
-    total = len(docs)
+    docs = supabase.table("documents").select("doc_hash").execute().data
 
+    total = len(docs)
     verified = 0
     failed = 0
 
     for doc in docs:
+        doc_hash = doc.get("doc_hash")
+
+        if not doc_hash:
+            failed += 1
+            continue
+
         try:
-            if verify_hash_on_chain(doc["doc_hash"]):
+            if verify_hash_on_chain(doc_hash):
                 verified += 1
             else:
                 failed += 1
-        except:
+        except Exception as e:
+            print("Error:", e)
             failed += 1
 
     return {
@@ -28,6 +35,7 @@ def get_report_summary():
         "verified": verified,
         "failed": failed
     }
+
 
 def get_documents_last_week():
     today = datetime.utcnow()
@@ -47,7 +55,7 @@ def get_documents_last_week():
     result = {day: 0 for day in days}
 
     for doc in docs:
-        date = datetime.fromisoformat(doc["created_at"])
+        date = datetime.fromisoformat(doc["created_at"].split("+")[0])
         day_index = date.weekday()  # 0=Lunes
         result[days[day_index]] += 1
 
@@ -60,12 +68,19 @@ def get_signature_status():
     failed = 0
 
     for doc in docs:
+        doc_hash = doc.get("doc_hash")
+
+        if not doc_hash:
+            failed += 1
+            continue
+
         try:
-            if verify_hash_on_chain(doc["doc_hash"]):
+            if verify_hash_on_chain(doc_hash):
                 verified += 1
             else:
                 failed += 1
-        except:
+        except Exception as e:
+            print("Error:", e)
             failed += 1
 
     return {
