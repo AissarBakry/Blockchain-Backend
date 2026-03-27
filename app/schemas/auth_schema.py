@@ -11,6 +11,7 @@ class LoginResponse(BaseModel):
     access_token: str
     refresh_token: str
     user_id: str
+    role: str
     
     
 class ForgotPasswordRequest(BaseModel):
@@ -19,3 +20,4 @@ class ForgotPasswordRequest(BaseModel):
 class UpdatePasswordRequest(BaseModel):
     new_password: str
     confirm_password: str
+    refresh_token: str

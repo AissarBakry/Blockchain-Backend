@@ -71,11 +71,16 @@ async def sign_endpoint(
 
 
 @router.post("/verify-document")
-async def verify_document_file_endpoint(file: UploadFile = File(...)):
+async def verify_document_file_endpoint(
+    file: UploadFile = File(...),
+    hash: str = Form(...)  # 👈 aquí recibes el hash
+):
     try:
         file_bytes = await file.read()
 
-        result = verify_document_file(file_bytes)
+        print("📌 Hash recibido desde frontend:", hash)
+
+        result = verify_document_file(file_bytes, hash)
 
         return success_response(
             message="Verificación completada",
@@ -83,52 +88,18 @@ async def verify_document_file_endpoint(file: UploadFile = File(...)):
         )
 
     except Exception as e:
+        print(e)
         raise HTTPException(status_code=500, detail=str(e))
 
-
-    try:
-        # 1. Buscar el documento en Supabase
-        response = supabase.table("documents").select("*").eq("id", doc_id).single().execute()
-        if not response.data:
-            raise HTTPException(status_code=404, detail="Documento no encontrado")
-
-        document = response.data
-
-        # 2. Validar que pertenece al usuario actual
-        if document["owner_user_id"] != current_user_id:
-            raise HTTPException(status_code=403, detail="No tienes acceso a este documento")
-
-        # 3. Consultar en blockchain
-        from app.services.blockchain_service import verify_hash_on_chain
-        exists_on_chain = verify_hash_on_chain(document["doc_hash"])
-
-        # 4. Responder con info
-        return {
-            "doc_id": document["id"],
-            "doc_name": document["doc_name"],
-            "doc_hash": document["doc_hash"],
-            "tx_hash": document.get("tx_hash"),
-            "block_number": document.get("block_number"),
-            "blockchain_network": document.get("blockchain_network"),
-            "exists_on_chain": exists_on_chain
-        }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
         
-@router.get("/record", response_model=List[DocumentOut])
+@router.get("/record", response_model=List[DocumentWithPersonOut])
 async def list_persons():
-    try:
-        return get_record()
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    
-@router.get("/documents_with_persons", response_model=List[DocumentWithPersonOut])
-async def list_documents_with_persons():
     try:
         return get_documents_with_persons()
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+    
+
     
     

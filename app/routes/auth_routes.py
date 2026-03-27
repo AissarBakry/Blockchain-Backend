@@ -24,7 +24,14 @@ async def login(request: LoginRequest, http_request: Request):
             raise HTTPException(status_code=400, detail="Usuario o contraseña incorrectos")
 
         user_id = response.user.id
-    
+
+        role_response = supabase.table("user_roles") \
+            .select("roles(name)") \
+            .eq("user_id", user_id) \
+            .execute()
+
+        user_role = role_response.data[0]["roles"]["name"]
+        print("ROL DEL USUARIO:", user_role)
         #Auditoria
         log_action(
             user_id=user_id,
@@ -37,7 +44,9 @@ async def login(request: LoginRequest, http_request: Request):
         return {
             "access_token": response.session.access_token,
             "refresh_token": response.session.refresh_token,
-            "user_id": str(response.user.id)
+            "user_id": str(response.user.id),
+            "role": str(user_role),
+            "prueba": "prueba"
         }
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -65,8 +74,8 @@ async def update_password(
         raise HTTPException(status_code=400, detail="Las contraseñas no coinciden")
 
     access_token = authorization.split(" ")[1]
-
-    result = update_password_service(access_token, request.new_password)
+    refresh_token = request.refresh_token
+    result = update_password_service(access_token, request.new_password, refresh_token)
 
     # 🔥 AUDITORIA
     try:

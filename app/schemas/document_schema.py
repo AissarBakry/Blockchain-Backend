@@ -31,7 +31,7 @@ class DocumentWithPersonOut(BaseModel):
     verification_url: str
     created_at: datetime
     state: int
-    person_name: str
-    person_last_name: str
-    person_second_last_name: Optional[str]
-    person_email: str
+
+    full_name: Optional[str] = None
+    signed_at: Optional[datetime] = None
+

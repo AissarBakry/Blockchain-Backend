@@ -80,27 +80,26 @@ def build_sign_send_register(hash_document):
 
 
 def verify_hash_on_chain(doc_hash: str) -> bool:
-    """Verifica si el hash existe en la blockchain"""
-    
-    if not doc_hash:
+    try:
+        if not doc_hash:
+            return False
+
+        if not doc_hash.startswith("0x"):
+            doc_hash = "0x" + doc_hash
+
+        hash_bytes = Web3.to_bytes(hexstr=doc_hash)
+
+        return contract.functions.verifyDocument(hash_bytes).call()
+
+    except Exception as e:
+        print("Error en blockchain:", e)
         return False
-    #Asegurarse de que empiece con 0x
-    if not doc_hash.startswith("0x"):
-        doc_hash = "0x" + doc_hash
-        
-    # convertir a bytes32
-    if len(doc_hash) != 66:
-        raise ValueError("El hash del documento debe tener 66 caracteres (0x + 64 hexadecimales)")
-    
-    hash_bytes = Web3.to_bytes(hexstr=doc_hash)
-    
-    return contract.functions.verifyDocument(hash_bytes).call()
 
 def get_record():
     #result = supabase.from_("person").select("*").execute()
     result= (
         get_supabase()
-        .from_("documents")  
+        .from_("document_with_persons")  
         .select("*")
         .execute()
     )

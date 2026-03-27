@@ -18,18 +18,18 @@ def forgot_password_service(email: str):
     except:
         return {"message": "Si el usuario existe, recibirás un correo."}
     
-def update_password_service(access_token: str, new_password: str):
-    try:
-        supabase = get_supabase()
+def update_password_service(access_token: str, new_password: str, refresh_token: str ):
+    supabase = get_supabase()
 
-        # Setear sesión manualmente
-        supabase.auth.set_session(access_token, None)
+    try:
+        # 🔥 usar ambos tokens
+        supabase.auth.set_session(access_token, refresh_token)
 
         response = supabase.auth.update_user({
             "password": new_password
         })
 
-        return {"message": "Contraseña actualizada correctamente."}
+        return {"message": "Contraseña actualizada correctamente"}
 
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Error al actualizar la contraseña: {e}")
+        raise Exception(f"Error al actualizar contraseña: {str(e)}")

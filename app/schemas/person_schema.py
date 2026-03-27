@@ -23,4 +23,6 @@ class PersonOut(PersonBase):
     id: str
     created_at: datetime
     state: int
+    email: EmailStr
+    role: str
 

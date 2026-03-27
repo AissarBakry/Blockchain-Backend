@@ -1,12 +1,18 @@
 import io, base64
 from datetime import datetime
+import os
+
+from web3 import Web3
 from app.config import get_supabase, supabase
 from app.services.hashing_service import sha256_hex
 from fastapi import HTTPException
 from app.services.qr_service import build_qr
 from app.services.blockchain_service import build_sign_send_register, verify_hash_on_chain
+from dotenv import load_dotenv
 
-APP_BASE = "http://127.0.0.1:8000"  # en producción cambia al dominio real
+load_dotenv()
+FRONTEND_URL = os.getenv("FRONTEND_URL")
+# en producción cambia al dominio real
 supabase = get_supabase()  # Obtener instancia de Supabase para usar en este servicio
 
 def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_type: str):
@@ -22,7 +28,7 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
         raise ValueError("No se pudo calcular el hash del documento")
 
     # 2. Generar verification_url
-    verification_url = f"{APP_BASE}/document/verify-document"
+    verification_url = f"{FRONTEND_URL}/validate-document?hash={doc_hash}"
     # 2.1 Generar QR en base64
     qr_bytes, qr_base64 = build_qr(verification_url)
 
@@ -49,6 +55,7 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
     
     try:
         print("ENVIANDO A BLOCKCHAIN...", doc_hash)
+
         blockchain_result = build_sign_send_register(doc_hash)
 
         # 6. Guardar TX en BD
@@ -67,25 +74,32 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
     
     return result # devuelve el registro recién creado
 
-def verify_document_file(file_bytes: bytes):
-    # 1. Calcular hash del archivo
-    doc_hash = sha256_hex(file_bytes)
+def normalize_hash(doc_hash: str):
+    return doc_hash.replace("0x", "").lower()
 
-    # 2. Buscar en base de datos
-    db_response = (
-        supabase
-        .table("documents")
-        .select("*")
-        .eq("doc_hash", doc_hash)
-        .execute()
-    )
+def verify_document_file(file_bytes: bytes, hash_from_qr: str):
+    
+    print("HASH RECIBIDO PARA VERIFICAR:", hash_from_qr)
+    # 1. Calcular hash exacto del archivo
+    doc_hash = sha256_hex(file_bytes)  # SIN 0x
+    print("HASH A VERIFICAR:", doc_hash)
 
+    # 2. Buscar en DB con hash EXACTO
+    db_response = supabase.table("documents").select("*").eq("doc_hash", hash_from_qr).execute()
     document = db_response.data[0] if db_response.data else None
+    print("DOCUMENTO ENCONTRADO EN DB:", document)
 
-    # 3. Verificar en blockchain
-    exists_on_chain = verify_hash_on_chain(doc_hash)
+    # 3. Consultar blockchain SOLO si existe en DB
+    exists_on_chain = False
+    if document:
+        #blockchain_hash = doc_hash  # para blockchain
+        blockchain_hash = hash_from_qr
+        try:
+            exists_on_chain = verify_hash_on_chain(blockchain_hash)
+        except Exception as e:
+            print("⚠️ Error al verificar en blockchain:", e)
+            exists_on_chain = False
 
-    # 4. Resultado
     return {
         "doc_hash": doc_hash,
         "exists_in_database": document is not None,

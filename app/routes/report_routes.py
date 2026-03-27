@@ -35,3 +35,25 @@ def download_report():
         media_type="application/pdf",
         headers={"Content-Disposition": "attachment; filename=reporte.pdf"}
     )
+    
+@router.get("/report-pdf")
+def download_report():
+    try:
+        data = {
+            "summary": get_report_summary(),
+            "weekly": get_documents_last_week(),
+            "status": get_signature_status()
+        }
+
+        pdf = generate_report_pdf(data)
+
+        return StreamingResponse(
+            pdf,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": "attachment; filename=reporte_firmas.pdf"
+            }
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
