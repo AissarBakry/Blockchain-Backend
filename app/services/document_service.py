@@ -4,11 +4,12 @@ import os
 
 from web3 import Web3
 from app.config import get_supabase, supabase
-from app.services.hashing_service import sha256_hex
+from app.services.hashing_service import sha256_hex, generate_csv_from_hash
 from fastapi import HTTPException
 from app.services.qr_service import build_qr
 from app.services.blockchain_service import build_sign_send_register, verify_hash_on_chain
 from dotenv import load_dotenv
+
 
 load_dotenv()
 FRONTEND_URL = os.getenv("FRONTEND_URL")
@@ -27,8 +28,10 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
     if not doc_hash:
         raise ValueError("No se pudo calcular el hash del documento")
 
+    csv_code = generate_csv_from_hash(doc_hash)
     # 2. Generar verification_url
     verification_url = f"{FRONTEND_URL}/validate-document?hash={doc_hash}"
+    #verification_url = f"{FRONTEND_URL}/validate-document?csv={csv_code}"
     # 2.1 Generar QR en base64
     qr_bytes, qr_base64 = build_qr(verification_url)
 
@@ -42,7 +45,8 @@ def sign_document(owner_user_id: str, doc_name: str, file_bytes: bytes, mime_typ
         "verification_url": verification_url,
         "signed_at": datetime.utcnow().isoformat(),
         "created_at": datetime.utcnow().isoformat(),
-        "qr_code": qr_base64
+        "qr_code": qr_base64,
+        "csv_code": csv_code,
     }
 
     # 4. Insertar en Supabase
@@ -85,7 +89,7 @@ def verify_document_file(file_bytes: bytes, hash_from_qr: str):
     print("HASH A VERIFICAR:", doc_hash)
 
     # 2. Buscar en DB con hash EXACTO
-    db_response = supabase.table("documents").select("*").eq("doc_hash", hash_from_qr).execute()
+    db_response = supabase.table("documents").select("*").eq("doc_hash", doc_hash).execute()
     document = db_response.data[0] if db_response.data else None
     print("DOCUMENTO ENCONTRADO EN DB:", document)
 
@@ -119,4 +123,36 @@ def get_documents_with_persons():
         raise HTTPException(status_code=404, detail="No se encontraron documentos")
     return result.data
 
+def verify_document_by_csv(csv_code: str):
+    """
+    Permite validar un documento digitando manualmente el Código Seguro de Verificación.
+    """
+    # 1. Buscar en DB mediante el código CSV ingresado
+    db_response = supabase.table("documents").select("*").eq("csv_code", csv_code).execute()
+    document = db_response.data[0] if db_response.data else None
+
+    if not document:
+        return {
+            "csv_code": csv_code,
+            "exists_in_database": False,
+            "exists_on_blockchain": False,
+            "document": None
+        }
+        
+    # 2. Consultar blockchain SOLO si el CSV existe en la base de datos
+    exists_on_chain = False
+    try:
+        # Se usa el doc_hash almacenado para validar contra Polygon
+        exists_on_chain = verify_hash_on_chain(document["doc_hash"])
+    except Exception as e:
+        print("⚠️ Error al verificar en blockchain:", e)
+        exists_on_chain = False
+
+    return {
+        "csv_code": csv_code,
+        "exists_in_database": True,
+        "exists_on_blockchain": exists_on_chain,
+        "firmado": document["signed_at"],
+        "document": document
+    }
 

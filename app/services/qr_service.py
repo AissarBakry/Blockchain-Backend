@@ -11,10 +11,10 @@ from PIL import Image
 import qrcode
 import io
 import base64
+from reportlab.lib.colors import black
 
 
 def build_qr(data: str):
-
 
     qr = qrcode.make(data)
 
@@ -26,7 +26,10 @@ def build_qr(data: str):
 
     return qr_bytes, qr_base64
 
-def add_qr_to_pdf(pdf_bytes: bytes, qr_bytes: bytes) -> bytes:
+def add_qr_to_pdf(pdf_bytes: bytes, qr_bytes: bytes, csv_code: str, verification_url: str) -> bytes:
+    """
+    Agrega el QR y el texto del CSV al documento PDF.
+    """
     reader = PdfReader(io.BytesIO(pdf_bytes))
     writer = PdfWriter()
 
@@ -34,11 +37,25 @@ def add_qr_to_pdf(pdf_bytes: bytes, qr_bytes: bytes) -> bytes:
         packet = io.BytesIO()
         can = canvas.Canvas(packet, pagesize=letter)
 
-        # ✅ Convertir bytes a imagen válida
+        # Dibujar QR (ajuste de altura en 'y' para dar espacio al texto abajo)
         qr_image = ImageReader(io.BytesIO(qr_bytes))
+        can.drawImage(qr_image, x=450, y=80, width=80, height=80)
 
-        # Dibujar QR
-        can.drawImage(qr_image, x=450, y=50, width=100, height=100)
+        # Configuración de tipografía
+        can.setFillColor(black)
+        
+        # Dibujar código CSV
+        can.setFont("Helvetica-Bold", 10)
+        can.drawString(450, 65, f"CSV: {csv_code}")
+        
+        # Dibujar instrucciones de verificación
+        can.setFont("Helvetica", 8)
+        can.drawString(450, 50, "Para verificar la autenticidad")
+        can.drawString(450, 40, "de este documento ingrese a:")
+        
+        # Dibujar URL
+        can.setFont("Helvetica-Oblique", 7)
+        can.drawString(450, 30, verification_url)
 
         can.save()
 

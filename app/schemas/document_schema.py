@@ -24,6 +24,7 @@ class DocumentOut(BaseModel):
     blockchain_network: Optional[str]
     block_number: Optional[int]
     qr_code: Optional[str]  # base64 del QR
+    csv_code: Optional[str]
 
 class DocumentWithPersonOut(BaseModel):
     id: str

@@ -10,7 +10,7 @@ class PersonBase(BaseModel):
 
 class PersonCreate(PersonBase):
     email: EmailStr
-    password: str
+    #password: str
     role: str
 
 class PersonUpdate(BaseModel):
